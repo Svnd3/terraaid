@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TerraAid — Environmental Intelligence Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #050d0a;
+    --surface: #0b1610;
+    --surface2: #101f17;
+    --border: #1a2e22;
+    --border2: #243b2d;
+    --green: #2ecc7a;
+    --green-dim: #1a7a49;
+    --green-pale: #0d3d23;
+    --amber: #f0a500;
+    --red: #e8423a;
+    --blue: #3a8ef0;
+    --cyan: #00d4c8;
+    --text: #d4e8dc;
+    --text-dim: #7aaa8e;
+    --text-muted: #3d6650;
+    --white: #f0f7f3;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Instrument Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+    cursor: default;
+  }
+
+  /* ─── NOISE OVERLAY ─── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 9999;
+    opacity: 0.4;
+  }
+
+  /* ─── TYPOGRAPHY ─── */
+  h1, h2, h3, .mono { font-family: 'Syne', sans-serif; }
+
+  /* ─── NAV ─── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 40px;
+    height: 64px;
+    background: rgba(5, 13, 10, 0.88);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .nav-logo {
+    display: flex; align-items: center; gap: 10px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800; font-size: 20px;
+    color: var(--white);
+    text-decoration: none;
+  }
+
+  .nav-logo .logo-icon {
+    width: 32px; height: 32px;
+    background: var(--green);
+    border-radius: 8px;
+    display: grid; place-items: center;
+    position: relative; overflow: hidden;
+  }
+
+  .nav-logo .logo-icon::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.3), transparent 60%);
+  }
+
+  .logo-icon svg { width: 18px; height: 18px; fill: #050d0a; position: relative; z-index: 1; }
+
+  .nav-links {
+    display: flex; align-items: center; gap: 2px;
+    list-style: none;
+  }
+
+  .nav-links a {
+    display: block; padding: 6px 14px;
+    font-size: 13px; font-weight: 500;
+    color: var(--text-dim);
+    text-decoration: none;
+    border-radius: 6px;
+    transition: color .2s, background .2s;
+    letter-spacing: 0.01em;
+  }
+
+  .nav-links a:hover { color: var(--white); background: var(--surface2); }
+
+  .nav-right { display: flex; align-items: center; gap: 10px; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 8px 18px;
+    font-family: 'Syne', sans-serif;
+    font-size: 13px; font-weight: 700;
+    border-radius: 8px; cursor: pointer;
+    text-decoration: none; border: none;
+    transition: all .2s; letter-spacing: 0.02em;
+  }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-dim);
+    border: 1px solid var(--border2);
+  }
+  .btn-ghost:hover { color: var(--white); border-color: var(--text-muted); }
+
+  .btn-primary {
+    background: var(--green);
+    color: #050d0a;
+  }
+  .btn-primary:hover {
+    background: #3ddd8a;
+    box-shadow: 0 0 24px rgba(46,204,122,.35);
+    transform: translateY(-1px);
+  }
+
+  /* ─── HERO ─── */
+  .hero {
+    min-height: 100vh;
+    display: grid; grid-template-rows: 1fr;
+    padding-top: 64px;
+    position: relative; overflow: hidden;
+  }
+
+  .hero-bg {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse 80% 60% at 60% 40%, rgba(46,204,122,.07) 0%, transparent 70%),
+      radial-gradient(ellipse 50% 50% at 10% 80%, rgba(0,212,200,.05) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 40% at 90% 10%, rgba(240,165,0,.04) 0%, transparent 60%);
+  }
+
+  /* Subtle grid lines */
+  .hero-grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(46,204,122,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(46,204,122,.04) 1px, transparent 1px);
+    background-size: 60px 60px;
+    mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
+  }
+
+  .hero-inner {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 60px; align-items: center;
+    padding: 80px 60px 60px;
+    position: relative; z-index: 1;
+    max-width: 1400px; margin: 0 auto; width: 100%;
+  }
+
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px 5px 8px;
+    background: rgba(46,204,122,.1);
+    border: 1px solid rgba(46,204,122,.2);
+    border-radius: 100px;
+    font-size: 12px; font-weight: 600;
+    color: var(--green); margin-bottom: 24px;
+    font-family: 'Syne', sans-serif;
+    letter-spacing: 0.05em; text-transform: uppercase;
+  }
+
+  .hero-badge .dot {
+    width: 6px; height: 6px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: pulse-dot 2s ease infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .5; transform: scale(.8); }
+  }
+
+  .hero h1 {
+    font-size: clamp(42px, 5vw, 68px);
+    font-weight: 800; line-height: 1.05;
+    color: var(--white);
+    margin-bottom: 20px;
+    letter-spacing: -0.02em;
+  }
+
+  .hero h1 em {
+    font-style: normal;
+    color: var(--green);
+    position: relative;
+  }
+
+  .hero h1 em::after {
+    content: '';
+    position: absolute; bottom: -4px; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--green), transparent);
+    border-radius: 2px;
+  }
+
+  .hero-sub {
+    font-size: 17px; line-height: 1.65;
+    color: var(--text-dim); margin-bottom: 36px;
+    max-width: 480px;
+  }
+
+  .hero-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+  .hero-stats {
+    display: flex; gap: 32px; margin-top: 52px;
+    padding-top: 32px;
+    border-top: 1px solid var(--border);
+  }
+
+  .hero-stat-val {
+    font-family: 'Syne', sans-serif;
+    font-size: 28px; font-weight: 800;
+    color: var(--white);
+  }
+
+  .hero-stat-label {
+    font-size: 12px; color: var(--text-muted);
+    margin-top: 2px; letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  /* ─── MAP PANEL ─── */
+  .map-panel {
+    position: relative;
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid var(--border2);
+    box-shadow: 0 40px 120px rgba(0,0,0,.6), 0 0 0 1px rgba(46,204,122,.1);
+    background: var(--surface);
+    height: 480px;
+  }
+
+  #hero-map { width: 100%; height: 100%; }
+
+  .map-overlay-top {
+    position: absolute; top: 16px; left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    z-index: 400; pointer-events: none;
+  }
+
+  .map-tag {
+    display: flex; align-items: center; gap: 7px;
+    padding: 6px 12px;
+    background: rgba(5,13,10,.85); backdrop-filter: blur(10px);
+    border: 1px solid var(--border2); border-radius: 8px;
+    font-size: 11px; font-weight: 600; color: var(--text-dim);
+    font-family: 'Syne', sans-serif; letter-spacing: 0.06em; text-transform: uppercase;
+  }
+
+  .map-tag .indicator {
+    width: 7px; height: 7px; border-radius: 50%;
+    animation: blink 1.5s ease infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; } 50% { opacity: .3; }
+  }
+
+  .map-legend {
+    display: flex; flex-direction: column; gap: 5px;
+    padding: 10px 12px;
+    background: rgba(5,13,10,.85); backdrop-filter: blur(10px);
+    border: 1px solid var(--border2); border-radius: 10px;
+    font-size: 11px; pointer-events: auto;
+  }
+
+  .map-legend-item {
+    display: flex; align-items: center; gap: 7px; color: var(--text-dim);
+  }
+  .map-legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  /* ─── SECTION LAYOUT ─── */
+  section { padding: 100px 60px; max-width: 1400px; margin: 0 auto; }
+
+  .section-label {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px; font-weight: 700;
+    color: var(--green); letter-spacing: 0.12em;
+    text-transform: uppercase; margin-bottom: 14px;
+  }
+
+  .section-title {
+    font-size: clamp(28px, 3.5vw, 46px);
+    font-weight: 800; color: var(--white);
+    letter-spacing: -0.02em; line-height: 1.1;
+    margin-bottom: 16px;
+  }
+
+  .section-sub {
+    font-size: 16px; color: var(--text-dim);
+    max-width: 520px; line-height: 1.65;
+  }
+
+  /* ─── METRICS STRIP ─── */
+  .metrics-strip {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 0;
+    max-width: 100%;
+  }
+
+  .metrics-inner {
+    max-width: 1400px; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    divide-x: 1px solid var(--border);
+  }
+
+  .metric-item {
+    padding: 36px 40px;
+    border-right: 1px solid var(--border);
+    position: relative; overflow: hidden;
+    transition: background .3s;
+  }
+  .metric-item:last-child { border-right: none; }
+  .metric-item:hover { background: var(--surface2); }
+
+  .metric-item::before {
+    content: '';
+    position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--green), transparent);
+    transform: scaleX(0); transform-origin: left;
+    transition: transform .4s ease;
+  }
+  .metric-item:hover::before { transform: scaleX(1); }
+
+  .metric-label {
+    font-size: 11px; font-weight: 600; color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px;
+  }
+
+  .metric-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 32px; font-weight: 800; color: var(--white);
+    line-height: 1; margin-bottom: 4px;
+  }
+
+  .metric-change {
+    font-size: 12px; font-weight: 600;
+    display: flex; align-items: center; gap: 4px;
+  }
+  .metric-change.up { color: var(--red); }
+  .metric-change.down { color: var(--cyan); }
+  .metric-change.warn { color: var(--amber); }
+
+  /* ─── FEATURES GRID ─── */
+  .features-header {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 60px; align-items: end; margin-bottom: 60px;
+  }
+
+  .features-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden;
+  }
+
+  .feature-card {
+    background: var(--surface);
+    padding: 36px 32px;
+    position: relative; overflow: hidden;
+    transition: background .3s;
+    cursor: default;
+  }
+
+  .feature-card:hover { background: var(--surface2); }
+
+  .feature-card::after {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--green-dim), transparent);
+    transform: scaleX(0); transition: transform .4s;
+  }
+  .feature-card:hover::after { transform: scaleX(1); }
+
+  .feature-icon {
+    width: 48px; height: 48px; border-radius: 12px;
+    display: grid; place-items: center; margin-bottom: 20px;
+    font-size: 22px;
+    position: relative;
+  }
+
+  .feature-icon.green { background: rgba(46,204,122,.12); border: 1px solid rgba(46,204,122,.2); }
+  .feature-icon.amber { background: rgba(240,165,0,.12); border: 1px solid rgba(240,165,0,.2); }
+  .feature-icon.red   { background: rgba(232,66,58,.12); border: 1px solid rgba(232,66,58,.2); }
+  .feature-icon.blue  { background: rgba(58,142,240,.12); border: 1px solid rgba(58,142,240,.2); }
+  .feature-icon.cyan  { background: rgba(0,212,200,.12); border: 1px solid rgba(0,212,200,.2); }
+  .feature-icon.purple{ background: rgba(160,90,240,.12); border: 1px solid rgba(160,90,240,.2); }
+
+  .feature-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 17px; font-weight: 700; color: var(--white);
+    margin-bottom: 10px; letter-spacing: -0.01em;
+  }
+
+  .feature-desc {
+    font-size: 14px; line-height: 1.6; color: var(--text-dim);
+  }
+
+  .feature-tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    margin-top: 18px; padding: 4px 10px;
+    border-radius: 100px; font-size: 11px; font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .feature-tag.live {
+    background: rgba(46,204,122,.1); color: var(--green);
+    border: 1px solid rgba(46,204,122,.2);
+  }
+  .feature-tag.live .dot { width: 5px; height: 5px; background: var(--green); border-radius: 50%; animation: blink 1.5s ease infinite; }
+
+  .feature-tag.beta {
+    background: rgba(240,165,0,.1); color: var(--amber);
+    border: 1px solid rgba(240,165,0,.2);
+  }
+
+  /* ─── DASHBOARD PREVIEW ─── */
+  .dashboard-section {
+    padding: 80px 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .dashboard-inner {
+    max-width: 1400px; margin: 0 auto; padding: 0 60px;
+  }
+
+  .dashboard-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 40px;
+  }
+
+  .dashboard-grid {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    grid-template-rows: auto auto;
+    gap: 16px;
+  }
+
+  .dash-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 14px; overflow: hidden;
+  }
+
+  .dash-card-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  .dash-card-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px; font-weight: 700; color: var(--white);
+    letter-spacing: 0.01em;
+  }
+
+  .dash-card-body { padding: 20px; }
+
+  #dash-map { width: 100%; height: 340px; }
+
+  /* Alert feed */
+  .alert-item {
+    display: flex; gap: 12px; padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+    align-items: flex-start;
+  }
+  .alert-item:last-child { border-bottom: none; }
+
+  .alert-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    margin-top: 5px; flex-shrink: 0;
+  }
+
+  .alert-type {
+    font-family: 'Syne', sans-serif;
+    font-size: 12px; font-weight: 700; color: var(--white);
+  }
+
+  .alert-loc {
+    font-size: 11px; color: var(--text-muted); margin-top: 2px;
+  }
+
+  .alert-time {
+    font-size: 11px; color: var(--text-muted);
+    margin-left: auto; flex-shrink: 0; margin-top: 1px;
+  }
+
+  .alert-sev {
+    display: inline-block; padding: 2px 7px;
+    border-radius: 4px; font-size: 10px; font-weight: 700;
+    letter-spacing: 0.06em; text-transform: uppercase; margin-top: 4px;
+  }
+  .sev-high { background: rgba(232,66,58,.15); color: var(--red); }
+  .sev-medium { background: rgba(240,165,0,.15); color: var(--amber); }
+  .sev-low { background: rgba(46,204,122,.1); color: var(--green); }
+
+  /* Charts */
+  .chart-area {
+    grid-column: 1 / -1;
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+
+  .mini-chart { height: 100px; position: relative; }
+  canvas.sparkline { width: 100% !important; height: 100% !important; }
+
+  .stat-row {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 8px;
+  }
+  .stat-val { font-family: 'Syne', sans-serif; font-size: 24px; font-weight: 800; color: var(--white); }
+  .stat-delta { font-size: 12px; font-weight: 600; }
+
+  /* ─── HOW IT WORKS ─── */
+  .how-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 0; position: relative;
+    border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+  }
+
+  .how-step {
+    padding: 40px 32px;
+    border-right: 1px solid var(--border);
+    position: relative;
+    background: var(--surface);
+    transition: background .3s;
+  }
+  .how-step:last-child { border-right: none; }
+  .how-step:hover { background: var(--surface2); }
+
+  .step-num {
+    font-family: 'Syne', sans-serif;
+    font-size: 48px; font-weight: 800;
+    color: var(--border2); line-height: 1;
+    margin-bottom: 20px;
+    position: relative;
+  }
+
+  .step-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 16px; font-weight: 700; color: var(--white);
+    margin-bottom: 10px;
+  }
+
+  .step-desc { font-size: 14px; color: var(--text-dim); line-height: 1.6; }
+
+  /* ─── CTA ─── */
+  .cta-section {
+    text-align: center; padding: 120px 60px;
+    position: relative; overflow: hidden;
+  }
+
+  .cta-section::before {
+    content: '';
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 600px; height: 300px;
+    background: radial-gradient(ellipse, rgba(46,204,122,.1) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .cta-section h2 {
+    font-size: clamp(32px, 4vw, 56px);
+    font-weight: 800; color: var(--white);
+    letter-spacing: -0.02em; margin-bottom: 16px;
+    position: relative; z-index: 1;
+  }
+
+  .cta-section p {
+    font-size: 17px; color: var(--text-dim);
+    margin-bottom: 36px; position: relative; z-index: 1;
+  }
+
+  .cta-actions { display: flex; gap: 12px; justify-content: center; position: relative; z-index: 1; }
+
+  /* ─── FOOTER ─── */
+  footer {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 60px;
+  }
+
+  .footer-inner {
+    max-width: 1400px; margin: 0 auto;
+    display: grid; grid-template-columns: 2fr 1fr 1fr 1fr;
+    gap: 60px;
+  }
+
+  .footer-brand p { font-size: 14px; color: var(--text-muted); line-height: 1.7; margin-top: 14px; max-width: 280px; }
+
+  .footer-col h4 {
+    font-family: 'Syne', sans-serif;
+    font-size: 12px; font-weight: 700; color: var(--text-dim);
+    text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 16px;
+  }
+
+  .footer-col ul { list-style: none; }
+  .footer-col ul li { margin-bottom: 10px; }
+  .footer-col ul a {
+    font-size: 14px; color: var(--text-muted); text-decoration: none;
+    transition: color .2s;
+  }
+  .footer-col ul a:hover { color: var(--text); }
+
+  .footer-bottom {
+    max-width: 1400px; margin: 0 auto;
+    padding-top: 32px; margin-top: 48px;
+    border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  .footer-bottom p { font-size: 13px; color: var(--text-muted); }
+
+  .footer-links { display: flex; gap: 20px; }
+  .footer-links a { font-size: 13px; color: var(--text-muted); text-decoration: none; }
+  .footer-links a:hover { color: var(--text-dim); }
+
+  /* ─── STATUS BAR ─── */
+  .status-bar {
+    background: rgba(46,204,122,.08);
+    border-bottom: 1px solid rgba(46,204,122,.12);
+    padding: 8px 40px;
+    display: flex; align-items: center; justify-content: center; gap: 32px;
+    font-size: 12px; color: var(--text-dim);
+    position: fixed; top: 64px; left: 0; right: 0; z-index: 999;
+  }
+
+  .status-item { display: flex; align-items: center; gap: 7px; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: blink 2s ease infinite; }
+
+  /* ─── SCROLL ANIMATIONS ─── */
+  .fade-in {
+    opacity: 0; transform: translateY(24px);
+    transition: opacity .7s ease, transform .7s ease;
+  }
+  .fade-in.visible { opacity: 1; transform: translateY(0); }
+
+  /* ─── LEAFLET OVERRIDES ─── */
+  .leaflet-control-attribution { display: none !important; }
+  .leaflet-control-zoom {
+    border: 1px solid var(--border2) !important;
+    border-radius: 8px !important; overflow: hidden;
+    box-shadow: none !important;
+  }
+  .leaflet-control-zoom a {
+    background: var(--surface2) !important;
+    color: var(--text-dim) !important;
+    border-color: var(--border) !important;
+  }
+  .leaflet-control-zoom a:hover { background: var(--surface) !important; color: var(--white) !important; }
+
+  .leaflet-popup-content-wrapper {
+    background: var(--surface2) !important;
+    border: 1px solid var(--border2) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 8px 32px rgba(0,0,0,.5) !important;
+    color: var(--text) !important;
+  }
+  .leaflet-popup-tip { background: var(--surface2) !important; }
+
+  /* ─── PILL TABS ─── */
+  .pill-tabs {
+    display: flex; gap: 4px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 4px;
+  }
+
+  .pill-tab {
+    padding: 6px 14px; border-radius: 7px; cursor: pointer;
+    font-family: 'Syne', sans-serif; font-size: 12px; font-weight: 700;
+    color: var(--text-muted); transition: all .2s; border: none; background: none;
+    letter-spacing: 0.04em;
+  }
+  .pill-tab.active { background: var(--green); color: #050d0a; }
+  .pill-tab:hover:not(.active) { color: var(--text-dim); background: var(--border2); }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    nav { padding: 0 20px; }
+    .nav-links { display: none; }
+    .hero-inner { grid-template-columns: 1fr; padding: 40px 24px; }
+    .map-panel { height: 300px; }
+    section { padding: 60px 24px; }
+    .metrics-inner { grid-template-columns: repeat(2, 1fr); }
+    .features-grid { grid-template-columns: 1fr; }
+    .features-header { grid-template-columns: 1fr; }
+    .how-grid { grid-template-columns: 1fr 1fr; }
+    .dashboard-grid { grid-template-columns: 1fr; }
+    .chart-area { grid-template-columns: 1fr; }
+    footer { padding: 40px 24px; }
+    .footer-inner { grid-template-columns: 1fr 1fr; gap: 40px; }
+    .status-bar { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- STATUS BAR -->
+<div class="status-bar">
+  <div class="status-item"><span class="status-dot"></span> Satellite feeds: Active</div>
+  <div class="status-item"><span class="status-dot"></span> 14,823 sensors online</div>
+  <div class="status-item"><span class="status-dot"></span> Last sync: 2 min ago</div>
+  <div class="status-item"><span class="status-dot" style="background:var(--amber)"></span> 3 active alerts — East Africa</div>
+</div>
+
+<!-- NAV -->
+<nav>
+  <a href="#" class="nav-logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
+    </div>
+    TerraAid
+  </a>
+
+  <ul class="nav-links">
+    <li><a href="#features">Features</a></li>
+    <li><a href="#dashboard">Dashboard</a></li>
+    <li><a href="#monitoring">Monitoring</a></li>
+    <li><a href="#alerts">Alerts</a></li>
+    <li><a href="#data">Data API</a></li>
+  </ul>
+
+  <div class="nav-right">
+    <a href="#" class="btn btn-ghost">Sign in</a>
+    <a href="#" class="btn btn-primary">
+      <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      Get Access
+    </a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero" style="margin-top: 36px;">
+  <div class="hero-bg"></div>
+  <div class="hero-grid"></div>
+
+  <div class="hero-inner">
+    <div class="hero-content fade-in">
+      <div class="hero-badge">
+        <span class="dot"></span>
+        Real-time Environmental Intelligence
+      </div>
+      <h1>
+        Monitor Earth.<br>
+        Protect <em>Forests</em>.<br>
+        Act in Time.
+      </h1>
+      <p class="hero-sub">
+        TerraAid combines satellite imagery, IoT sensors, and AI analysis to detect forest encroachment, wildfires, droughts, floods, and rainfall anomalies — in real time.
+      </p>
+      <div class="hero-actions">
+        <a href="#dashboard" class="btn btn-primary" style="padding: 12px 24px; font-size: 14px;">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9,22 9,12 15,12 15,22"/></svg>
+          Open Dashboard
+        </a>
+        <a href="#features" class="btn btn-ghost" style="padding: 12px 24px; font-size: 14px;">
+          Explore Features
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </a>
+      </div>
+
+      <div class="hero-stats">
+        <div>
+          <div class="hero-stat-val">147M+</div>
+          <div class="hero-stat-label">Hectares Monitored</div>
+        </div>
+        <div>
+          <div class="hero-stat-val">98.4%</div>
+          <div class="hero-stat-label">Detection Accuracy</div>
+        </div>
+        <div>
+          <div class="hero-stat-val">12min</div>
+          <div class="hero-stat-label">Alert Response Time</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAP -->
+    <div class="map-panel fade-in" style="transition-delay: .2s">
+      <div id="hero-map"></div>
+      <div class="map-overlay-top">
+        <div class="map-tag">
+          <span class="indicator" style="background:var(--green)"></span>
+          Live Feed
+        </div>
+        <div class="map-legend">
+          <div class="map-legend-item"><span class="map-legend-dot" style="background:var(--red)"></span> Active Fire</div>
+          <div class="map-legend-item"><span class="map-legend-dot" style="background:var(--amber)"></span> Encroachment</div>
+          <div class="map-legend-item"><span class="map-legend-dot" style="background:var(--blue)"></span> Flood Risk</div>
+          <div class="map-legend-item"><span class="map-legend-dot" style="background:var(--cyan)"></span> Rainfall Anomaly</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- METRICS STRIP -->
+<div class="metrics-strip">
+  <div class="metrics-inner">
+    <div class="metric-item fade-in">
+      <div class="metric-label">Active Fires Detected</div>
+      <div class="metric-value">247</div>
+      <div class="metric-change up">
+        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        +18 in 24h
+      </div>
+    </div>
+    <div class="metric-item fade-in" style="transition-delay:.1s">
+      <div class="metric-label">Encroachment Alerts</div>
+      <div class="metric-value">89</div>
+      <div class="metric-change up">
+        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        +7 this week
+      </div>
+    </div>
+    <div class="metric-item fade-in" style="transition-delay:.2s">
+      <div class="metric-label">Rainfall Deficit Zones</div>
+      <div class="metric-value">34</div>
+      <div class="metric-change warn">
+        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        Stable
+      </div>
+    </div>
+    <div class="metric-item fade-in" style="transition-delay:.3s">
+      <div class="metric-label">Flood Warnings Active</div>
+      <div class="metric-value">12</div>
+      <div class="metric-change down">
+        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        −4 vs yesterday
+      </div>
+    </div>
+    <div class="metric-item fade-in" style="transition-delay:.4s">
+      <div class="metric-label">Drought Index (Africa)</div>
+      <div class="metric-value">6.2</div>
+      <div class="metric-change up">
+        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        Severe — Rising
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- FEATURES -->
+<section id="features">
+  <div class="features-header fade-in">
+    <div>
+      <div class="section-label">Core Capabilities</div>
+      <h2 class="section-title">Everything you need to protect our planet</h2>
+    </div>
+    <p class="section-sub">From sub-meter satellite resolution to predictive AI models — TerraAid gives governments, NGOs, and researchers the tools to respond before it's too late.</p>
+  </div>
+
+  <div class="features-grid fade-in">
+    <div class="feature-card">
+      <div class="feature-icon green">🌳</div>
+      <div class="feature-title">Forest Encroachment Detection</div>
+      <p class="feature-desc">Sub-30m resolution change detection using multispectral NDVI analysis. Compares historical baselines against current imagery to flag illegal clearing, agricultural expansion, and logging.</p>
+      <div class="feature-tag live"><span class="dot"></span> Live</div>
+    </div>
+
+    <div class="feature-card">
+      <div class="feature-icon red">🔥</div>
+      <div class="feature-title">Wildfire Detection & Spread</div>
+      <p class="feature-desc">Thermal infrared satellite scans combined with wind pattern modeling to detect active fires, predict spread trajectories, and calculate estimated containment timelines.</p>
+      <div class="feature-tag live"><span class="dot"></span> Live</div>
+    </div>
+
+    <div class="feature-card">
+      <div class="feature-icon blue">🌧</div>
+      <div class="feature-title">Rainfall Anomaly Mapping</div>
+      <p class="feature-desc">GPM IMERG and ground-station fusion to detect precipitation anomalies up to 14 days ahead. Visualize deficit and surplus zones at 10km resolution with historical comparisons.</p>
+      <div class="feature-tag live"><span class="dot"></span> Live</div>
+    </div>
+
+    <div class="feature-card">
+      <div class="feature-icon amber">☀️</div>
+      <div class="feature-title">Drought Analysis & SPI</div>
+      <p class="feature-desc">Standardized Precipitation Index (SPI) and Vegetation Health Index (VHI) computed monthly for all monitored regions. Early-warning scoring integrated with food security models.</p>
+      <div class="feature-tag live"><span class="dot"></span> Live</div>
+    </div>
+
+    <div class="feature-card">
+      <div class="feature-icon cyan">🌊</div>
+      <div class="feature-title">Flood Inundation Modeling</div>
+      <p class="feature-desc">DEM-based hydrological modeling combined with radar precipitation to simulate flood extents in near-real-time. Population exposure and infrastructure impact scoring included.</p>
+      <div class="feature-tag beta">Beta</div>
+    </div>
+
+    <div class="feature-card">
+      <div class="feature-icon purple">🧬</div>
+      <div class="feature-title">Biodiversity Risk Indexing</div>
+      <p class="feature-desc">Cross-reference land-use changes against protected species habitat ranges. Automatically generate IUCN threat assessments when encroachment zones overlap critical corridors.</p>
+      <div class="feature-tag beta">Beta</div>
+    </div>
+
+    <div class="feature-card">
+      <div class="feature-icon blue">📡</div>
+      <div class="feature-title">IoT Sensor Integration</div>
+      <p class="feature-desc">Connect soil moisture sensors, weather stations, stream gauges, and air quality monitors. All data streams normalised and fused into unified geospatial layers on the platform.</p>
+      <div class="feature-tag live"><span class="dot"></span> Live</div>
+    </div>
+
+    <div class="feature-card">
+      <div class="feature-icon green">🤖</div>
+      <div class="feature-title">AI Prediction Engine</div>
+      <p class="feature-desc">Transformer-based models trained on 20+ years of Earth observation data. Forecast encroachment risk, fire probability, and rainfall anomalies up to 30 days ahead with confidence intervals.</p>
+      <div class="feature-tag live"><span class="dot"></span> Live</div>
+    </div>
+
+    <div class="feature-card">
+      <div class="feature-icon amber">⚡</div>
+      <div class="feature-title">Instant Alert System</div>
+      <p class="feature-desc">SMS, email, and webhook alerts the moment thresholds are breached. Configurable per-region severity levels. Full audit trail for compliance reporting and donor accountability.</p>
+      <div class="feature-tag live"><span class="dot"></span> Live</div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section id="monitoring" style="padding-top: 0;">
+  <div class="section-label fade-in">How It Works</div>
+  <h2 class="section-title fade-in">From satellite to action in minutes</h2>
+  <br><br>
+  <div class="how-grid fade-in">
+    <div class="how-step">
+      <div class="step-num">01</div>
+      <div class="step-title">Satellite Ingestion</div>
+      <p class="step-desc">Multi-source satellite data from Sentinel-2, Landsat-9, MODIS, and commercial providers is ingested and pre-processed every 12 hours.</p>
+    </div>
+    <div class="how-step">
+      <div class="step-num">02</div>
+      <div class="step-title">AI Analysis</div>
+      <p class="step-desc">Deep learning models classify land-cover changes, detect thermal anomalies, and compute environmental indices across all monitored zones simultaneously.</p>
+    </div>
+    <div class="how-step">
+      <div class="step-num">03</div>
+      <div class="step-title">Risk Scoring</div>
+      <p class="step-desc">Each detected event receives a severity score, confidence interval, and projected impact estimate based on population density and ecological sensitivity.</p>
+    </div>
+    <div class="how-step">
+      <div class="step-num">04</div>
+      <div class="step-title">Actionable Alerts</div>
+      <p class="step-desc">Stakeholders receive targeted alerts with precise GPS coordinates, severity classification, recommended response protocols, and exportable incident reports.</p>
+    </div>
+  </div>
+</section>
+
+<!-- DASHBOARD SECTION -->
+<div class="dashboard-section" id="dashboard">
+  <div class="dashboard-inner">
+    <div class="dashboard-header fade-in">
+      <div>
+        <div class="section-label">Live Dashboard</div>
+        <h2 class="section-title" style="font-size: 30px; margin-bottom: 0;">Environmental Intelligence Center</h2>
+      </div>
+      <div class="pill-tabs">
+        <button class="pill-tab active" onclick="switchView('africa')">Africa</button>
+        <button class="pill-tab" onclick="switchView('global')">Global</button>
+        <button class="pill-tab" onclick="switchView('amazon')">Amazon</button>
+      </div>
+    </div>
+
+    <div class="dashboard-grid fade-in">
+      <!-- Main map -->
+      <div class="dash-card" style="grid-row: span 2;">
+        <div class="dash-card-header">
+          <span class="dash-card-title">Live Threat Map</span>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span style="font-size:11px;color:var(--text-muted)">Updated 2m ago</span>
+            <span style="width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;animation:blink 1.5s ease infinite"></span>
+          </div>
+        </div>
+        <div id="dash-map"></div>
+      </div>
+
+      <!-- Alert feed -->
+      <div class="dash-card" id="alerts">
+        <div class="dash-card-header">
+          <span class="dash-card-title">Recent Alerts</span>
+          <span style="font-size:11px;color:var(--red);font-weight:700;font-family:'Syne',sans-serif;">3 CRITICAL</span>
+        </div>
+        <div class="dash-card-body" style="padding: 8px 16px;">
+          <div class="alert-item">
+            <span class="alert-dot" style="background:var(--red)"></span>
+            <div style="flex:1">
+              <div class="alert-type">🔥 Wildfire — Expanding</div>
+              <div class="alert-loc">Maasai Mara Buffer, Kenya</div>
+              <span class="alert-sev sev-high">Critical</span>
+            </div>
+            <div class="alert-time">14m ago</div>
+          </div>
+          <div class="alert-item">
+            <span class="alert-dot" style="background:var(--amber)"></span>
+            <div style="flex:1">
+              <div class="alert-type">🌳 Forest Encroachment</div>
+              <div class="alert-loc">Mau Forest Complex, Kenya</div>
+              <span class="alert-sev sev-medium">Moderate</span>
+            </div>
+            <div class="alert-time">1h ago</div>
+          </div>
+          <div class="alert-item">
+            <span class="alert-dot" style="background:var(--blue)"></span>
+            <div style="flex:1">
+              <div class="alert-type">🌊 Flood Risk Rising</div>
+              <div class="alert-loc">Tana River Basin, Kenya</div>
+              <span class="alert-sev sev-high">Critical</span>
+            </div>
+            <div class="alert-time">2h ago</div>
+          </div>
+          <div class="alert-item">
+            <span class="alert-dot" style="background:var(--amber)"></span>
+            <div style="flex:1">
+              <div class="alert-type">☀️ Drought Index Elevated</div>
+              <div class="alert-loc">Turkana County, Kenya</div>
+              <span class="alert-sev sev-medium">Moderate</span>
+            </div>
+            <div class="alert-time">4h ago</div>
+          </div>
+          <div class="alert-item">
+            <span class="alert-dot" style="background:var(--cyan)"></span>
+            <div style="flex:1">
+              <div class="alert-type">🌧 Rainfall Deficit −42%</div>
+              <div class="alert-loc">Sahel Belt, West Africa</div>
+              <span class="alert-sev sev-medium">Moderate</span>
+            </div>
+            <div class="alert-time">6h ago</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mini stats row -->
+      <div class="chart-area">
+        <div class="dash-card">
+          <div class="dash-card-header">
+            <span class="dash-card-title">Forest Cover Loss</span>
+            <span class="metric-change up" style="font-size:11px">↑ 3.2% MoM</span>
+          </div>
+          <div class="dash-card-body">
+            <div class="stat-row">
+              <span class="stat-val">18,420 ha</span>
+              <span class="stat-delta" style="color:var(--red)">This month</span>
+            </div>
+            <canvas id="chart-forest" class="sparkline" height="60"></canvas>
+          </div>
+        </div>
+        <div class="dash-card">
+          <div class="dash-card-header">
+            <span class="dash-card-title">Avg Rainfall Index</span>
+            <span class="metric-change down" style="font-size:11px">↓ 11% vs norm</span>
+          </div>
+          <div class="dash-card-body">
+            <div class="stat-row">
+              <span class="stat-val">68 mm</span>
+              <span class="stat-delta" style="color:var(--cyan)">Monthly avg</span>
+            </div>
+            <canvas id="chart-rain" class="sparkline" height="60"></canvas>
+          </div>
+        </div>
+        <div class="dash-card">
+          <div class="dash-card-header">
+            <span class="dash-card-title">Fire Hotspots</span>
+            <span class="metric-change up" style="font-size:11px">↑ 22 active</span>
+          </div>
+          <div class="dash-card-body">
+            <div class="stat-row">
+              <span class="stat-val">247</span>
+              <span class="stat-delta" style="color:var(--amber)">24h detections</span>
+            </div>
+            <canvas id="chart-fire" class="sparkline" height="60"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CTA -->
+<div class="cta-section fade-in">
+  <div class="section-label">Get Started</div>
+  <h2>The planet can't wait.<br>Neither should you.</h2>
+  <p>Join 400+ government agencies and NGOs using TerraAid to monitor and protect critical ecosystems.</p>
+  <div class="cta-actions">
+    <a href="#" class="btn btn-primary" style="padding:14px 28px;font-size:15px">Request Demo Access</a>
+    <a href="#" class="btn btn-ghost" style="padding:14px 28px;font-size:15px">Read Documentation</a>
+  </div>
+</div>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="nav-logo" style="pointer-events:none">
+        <div class="logo-icon">
+          <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
+        </div>
+        TerraAid
+      </div>
+      <p>Environmental intelligence platform for forest protection, climate monitoring, and ecosystem preservation at planetary scale.</p>
+    </div>
+
+    <div class="footer-col">
+      <h4>Platform</h4>
+      <ul>
+        <li><a href="#">Live Map</a></li>
+        <li><a href="#">Alert Center</a></li>
+        <li><a href="#">Analytics</a></li>
+        <li><a href="#">Data Export</a></li>
+        <li><a href="#">API Access</a></li>
+      </ul>
+    </div>
+
+    <div class="footer-col">
+      <h4>Monitoring</h4>
+      <ul>
+        <li><a href="#">Deforestation</a></li>
+        <li><a href="#">Wildfires</a></li>
+        <li><a href="#">Droughts</a></li>
+        <li><a href="#">Floods</a></li>
+        <li><a href="#">Rainfall</a></li>
+      </ul>
+    </div>
+
+    <div class="footer-col">
+      <h4>Company</h4>
+      <ul>
+        <li><a href="#">About</a></li>
+        <li><a href="#">Research</a></li>
+        <li><a href="#">Partners</a></li>
+        <li><a href="#">Press</a></li>
+        <li><a href="#">Contact</a></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="footer-bottom">
+    <p>© 2025 TerraAid. Monitoring the Earth, one pixel at a time.</p>
+    <div class="footer-links">
+      <a href="#">Privacy</a>
+      <a href="#">Terms</a>
+      <a href="#">Data Sources</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+// ── HERO MAP ──
+const heroMap = L.map('hero-map', {
+  zoomControl: false,
+  attributionControl: false,
+  scrollWheelZoom: false,
+  dragging: true
+}).setView([0, 25], 4);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  maxZoom: 18
+}).addTo(heroMap);
+
+// Add markers for hero map
+const heroEvents = [
+  { lat: -1.5, lng: 37.0, type: 'fire', label: '🔥 Active Fire', color: '#e8423a', info: 'Tsavo East · 240 ha' },
+  { lat: 0.4, lng: 35.1, type: 'encroach', label: '🌳 Encroachment', color: '#f0a500', info: 'Mau Forest · 3,200 ha cleared' },
+  { lat: 5.6, lng: 35.2, type: 'flood', label: '🌊 Flood Risk', color: '#3a8ef0', info: 'South Sudan · Level 4' },
+  { lat: -3.3, lng: 36.8, type: 'rain', label: '🌧 Rainfall −38%', color: '#00d4c8', info: 'Kilimanjaro Region' },
+  { lat: 3.9, lng: 11.5, type: 'fire', label: '🔥 Fire', color: '#e8423a', info: 'Cameroon · 180 ha' },
+  { lat: -8.8, lng: 33.4, type: 'drought', label: '☀️ Drought', color: '#f0a500', info: 'Zambia · SPI −2.1' },
+  { lat: 9.1, lng: 38.7, type: 'flood', label: '🌊 Flash Flood', color: '#3a8ef0', info: 'Addis Ababa Region' },
+];
+
+heroEvents.forEach(e => {
+  const circle = L.circleMarker([e.lat, e.lng], {
+    radius: 10,
+    fillColor: e.color,
+    color: e.color,
+    weight: 2,
+    opacity: 0.9,
+    fillOpacity: 0.35
+  }).addTo(heroMap);
+
+  circle.bindPopup(`<b style="color:${e.color}">${e.label}</b><br><span style="font-size:12px;color:#7aaa8e">${e.info}</span>`);
+
+  // Pulsing effect via repeated circles
+  L.circleMarker([e.lat, e.lng], {
+    radius: 18, fillColor: 'transparent',
+    color: e.color, weight: 1, opacity: 0.3, fillOpacity: 0
+  }).addTo(heroMap);
+});
+
+// ── DASHBOARD MAP ──
+const dashMap = L.map('dash-map', {
+  zoomControl: true,
+  attributionControl: false
+}).setView([0, 20], 3);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  maxZoom: 18
+}).addTo(dashMap);
+
+const dashEvents = [
+  { lat: -1.5, lng: 37.0, color: '#e8423a', r: 12, label: 'Wildfire — Critical', loc: 'Maasai Mara, Kenya' },
+  { lat: 0.4, lng: 35.1, color: '#f0a500', r: 10, label: 'Encroachment', loc: 'Mau Forest, Kenya' },
+  { lat: -2.0, lng: 40.0, color: '#3a8ef0', r: 14, label: 'Flood Warning', loc: 'Tana River Basin' },
+  { lat: 3.9, lng: 11.5, color: '#e8423a', r: 9, label: 'Wildfire', loc: 'Cameroon Forest' },
+  { lat: -8.8, lng: 33.4, color: '#f0a500', r: 11, label: 'Drought Severe', loc: 'Zambia' },
+  { lat: 9.1, lng: 38.7, color: '#3a8ef0', r: 8, label: 'Flash Flood', loc: 'Ethiopia' },
+  { lat: -15, lng: 23, color: '#f0a500', r: 13, label: 'Drought', loc: 'Angola' },
+  { lat: 6.4, lng: 2.3, color: '#00d4c8', r: 9, label: 'Rainfall Deficit', loc: 'Benin Coast' },
+  { lat: 14.7, lng: -17.4, color: '#00d4c8', r: 10, label: 'Rainfall Anomaly', loc: 'Senegal' },
+  { lat: -26, lng: 29, color: '#f0a500', r: 8, label: 'Encroachment', loc: 'South Africa' },
+];
+
+dashEvents.forEach(e => {
+  L.circleMarker([e.lat, e.lng], {
+    radius: e.r, fillColor: e.color,
+    color: e.color, weight: 2, opacity: 0.8, fillOpacity: 0.25
+  }).addTo(dashMap).bindPopup(`<b style="color:${e.color}">${e.label}</b><br><span style="font-size:12px;color:#7aaa8e">${e.loc}</span>`);
+
+  L.circleMarker([e.lat, e.lng], {
+    radius: e.r + 8, fillColor: 'transparent',
+    color: e.color, weight: 1, opacity: 0.2, fillOpacity: 0
+  }).addTo(dashMap);
+});
+
+// ── SPARKLINE CHARTS ──
+function drawSparkline(canvasId, data, color) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = 60 * dpr;
+  ctx.scale(dpr, dpr);
+
+  const w = rect.width, h = 60;
+  const min = Math.min(...data), max = Math.max(...data);
+  const range = max - min || 1;
+  const pts = data.map((v, i) => ({ x: (i / (data.length - 1)) * w, y: h - ((v - min) / range) * (h - 12) - 4 }));
+
+  // Fill
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, color + '40');
+  grad.addColorStop(1, color + '00');
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, h);
+  pts.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.lineTo(pts[pts.length-1].x, h);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  pts.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+// Generate fake data
+function rand(base, variance, n) {
+  return Array.from({length: n}, (_, i) => base + (Math.random() - 0.5) * variance + i * (Math.random() * 2 - 1));
+}
+
+setTimeout(() => {
+  drawSparkline('chart-forest', rand(12000, 3000, 20), '#e8423a');
+  drawSparkline('chart-rain',   rand(70, 20, 20), '#00d4c8');
+  drawSparkline('chart-fire',   rand(200, 80, 20), '#f0a500');
+}, 300);
+
+// ── SCROLL ANIMATIONS ──
+const faders = document.querySelectorAll('.fade-in');
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+}, { threshold: 0.12 });
+faders.forEach(el => obs.observe(el));
+
+// ── MAP VIEW SWITCHER ──
+const views = {
+  africa: { lat: 0, lng: 20, zoom: 3 },
+  global: { lat: 20, lng: 10, zoom: 2 },
+  amazon: { lat: -5, lng: -60, zoom: 4 }
+};
+
+function switchView(key) {
+  document.querySelectorAll('.pill-tab').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  const v = views[key];
+  dashMap.flyTo([v.lat, v.lng], v.zoom, { duration: 1.5 });
+}
+
+// ── ANIMATED COUNTERS ──
+function animateCounter(el, target, decimals = 0, suffix = '') {
+  let start = 0;
+  const duration = 1800;
+  const step = timestamp => {
+    if (!start) start = timestamp;
+    const progress = Math.min((timestamp - start) / duration, 1);
+    const ease = 1 - Math.pow(1 - progress, 3);
+    el.textContent = (ease * target).toFixed(decimals) + suffix;
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+</script>
+
+</body>
+</html>
